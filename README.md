@@ -45,13 +45,15 @@ Nav2 navigation      -> /nav/cmd_vel
 
 ### mobile_base_task_manager
 
-负责第一版大模型任务入口：
+负责大模型任务入口，按「大脑 / 小脑 / 机体接口」分层：
 
 - 命令行接收自然语言
-- 调用 OpenAI-compatible 外网 API
-- 解析为 `forward/backward/turn_left/turn_right/stop`
-- 本地校验动作、时长、置信度和底盘状态
-- 发布 `/auto/cmd_vel`
+- 大脑(brain)解析成指令序列：配了 LLM key 走 OpenAI-compatible API，没配则用关键词规则兜底
+- 只产出 `forward/backward/turn_left/turn_right/stop` 五个动作，支持「前进然后左转」这类序列
+- 小脑(executor)逐条本地校验动作、时长、置信度和底盘状态，限时运动后归零
+- 机体接口(adapter)发布 `/auto/cmd_vel`；另有 mock 适配器可离线验证
+
+详见 `mobile_base_task_manager/README.md`。
 
 ## 构建
 
@@ -60,14 +62,14 @@ Nav2 navigation      -> /nav/cmd_vel
 ```bash
 source /opt/ros/jazzy/setup.bash
 
-cd /mobile_robot_car/ros2forcontrol
+cd /home/li/mobile_robot_car/ros2forcontrol
 colcon build
 
-cd /mobile_robot_car/mobile_base_navigation2
+cd /home/li/mobile_robot_car/mobile_base_navigation2
 colcon build
 
-cd /mobile_robot_car/mobile_base_task_manager
-source /mobile_robot_car/ros2forcontrol/install/setup.bash
+cd /home/li/mobile_robot_car/mobile_base_task_manager
+source /home/li/mobile_robot_car/ros2forcontrol/install/setup.bash
 colcon build
 ```
 
@@ -76,7 +78,7 @@ colcon build
 ### 1. 启动底盘控制链
 
 ```bash
-cd /mobile_robot_car/ros2forcontrol
+cd /home/li/mobile_robot_car/ros2forcontrol
 ./src/mobile_base_bringup/scripts/start_robot.sh
 ```
 
@@ -87,9 +89,9 @@ cd /mobile_robot_car/ros2forcontrol
 确认雷达、TF、地图相关节点已经可用后启动：
 
 ```bash
-cd /mobile_robot_car/mobile_base_navigation2
+cd /home/li/mobile_robot_car/mobile_base_navigation2
 source /opt/ros/jazzy/setup.bash
-source /mobile_robot_car/ros2forcontrol/install/setup.bash
+source /home/li/mobile_robot_car/ros2forcontrol/install/setup.bash
 source install/setup.bash
 ros2 launch mobile_base_navigation2 navigation2.launch.py
 ```
@@ -109,9 +111,9 @@ export MOBILE_BASE_LLM_MODEL="gpt-4o-mini"
 启动节点：
 
 ```bash
-cd /mobile_robot_car/mobile_base_task_manager
+cd /home/li/mobile_robot_car/mobile_base_task_manager
 source /opt/ros/jazzy/setup.bash
-source /mobile_robot_car/ros2forcontrol/install/setup.bash
+source /home/li/mobile_robot_car/ros2forcontrol/install/setup.bash
 source install/setup.bash
 ros2 run mobile_base_task_manager task_manager_node
 ```
@@ -120,14 +122,20 @@ ros2 run mobile_base_task_manager task_manager_node
 
 ```text
 mobile_base> 前进一下
+mobile_base> 前进然后左转
 mobile_base> 后退一点
-mobile_base> 左转
 mobile_base> 右转
 mobile_base> 停止
 mobile_base> q
 ```
 
 任务管理器输出进入 `/auto/cmd_vel`，仍然经过 `ros2forcontrol` 的仲裁和安全过滤。
+
+未配置 API key 时会自动退回关键词规则解析。若不接真机、只想验证解析和指令序列，可跑离线 mock：
+
+```bash
+ros2 run mobile_base_task_manager task_manager_mock
+```
 
 ## 常用检查
 

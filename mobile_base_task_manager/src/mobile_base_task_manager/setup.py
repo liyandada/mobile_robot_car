@@ -20,6 +20,7 @@ setup(
     entry_points={
         "console_scripts": [
             "task_manager_node = mobile_base_task_manager.task_manager_node:main",
+            "task_manager_mock = mobile_base_task_manager.app:main",
         ],
     },
 )
